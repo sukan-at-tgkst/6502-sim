@@ -13,6 +13,7 @@ uint8_t accumulator = 0, x_reg = 0, y_reg = 0, stack_pointer = 0xFD, result_8, s
 uint16_t program_counter = 0;
 int memsize = 65536, cycle = 0;
 uint16_t temp_address = 0, reset_vector_address = 0, temp_variable = 0;
+int16_t stemp_variable;
 uint8_t memory[65536];
 //reset vector
 ///
@@ -20,6 +21,7 @@ uint8_t memory[65536];
 ///
 //char reg = '0';
 unsigned int byte_count = 15;
+uint8_t eff_mem;
 uint8_t input_code[15] = {0xA9, 0x00, 0xA9, 0x42, 0xA9, 0x00, 0xA2, 0x00, 0xA0, 0x05, 0xE8, 0xCA, 0x4C, 0xFF, 0xFF}; //0xA9, 0x07, 0xA2, 0x05
 void opcode_parser(uint8_t input)
 {
@@ -547,7 +549,7 @@ void opcode_parser(uint8_t input)
 	}
 	else if(input == 0x65) // adc zero page
 	{
-		int eff_mem = memory[program_counter + 1];
+		eff_mem = memory[program_counter + 1];
 		temp_variable = accumulator + memory[eff_mem] + (status_register & 0x01);
 		if(((((accumulator >> 7) & 0x01) & ((memory[eff_mem] >> 7) & 0x01) & ~((temp_variable >> 7) & 0x01) || ~((accumulator >> 7) & 0x01) & ~((memory[eff_mem] >> 7) & 0x01) & ((temp_variable >> 7) & 0x01))) == 1)
 			_reg(0x40, 1);
@@ -578,7 +580,7 @@ void opcode_parser(uint8_t input)
 	}
 	else if(input == 0x75) // adc zero page, x
 	{
-		int eff_mem = memory[(memory[program_counter + 1] + x_reg) % 256];
+		eff_mem = memory[(memory[program_counter + 1] + x_reg) % 256];
 		temp_variable = accumulator + eff_mem + (status_register & 0x01);
 		if(((((accumulator >> 7) & 0x01) & ((eff_mem >> 7) & 0x01) & ~((temp_variable >> 7) & 0x01) || ~((accumulator >> 7) & 0x01) & ~((eff_mem >> 7) & 0x01) & ((temp_variable >> 7) & 0x01))) == 1)
 			_reg(0x40, 1);
@@ -610,7 +612,7 @@ void opcode_parser(uint8_t input)
 	else if(input == 0x6D) // adc absolute
 	{
 		temp_address = (int)(memory[program_counter + 2] * 256) + (int)(memory[program_counter + 1]);
-		int eff_mem = memory[temp_address];
+		eff_mem = memory[temp_address];
 		temp_variable = accumulator + eff_mem + (status_register & 0x01);
 		if(((((accumulator >> 7) & 0x01) & ((eff_mem >> 7) & 0x01) & ~((temp_variable >> 7) & 0x01) || ~((accumulator >> 7) & 0x01) & ~((eff_mem >> 7) & 0x01) & ((temp_variable >> 7) & 0x01))) == 1)
 			_reg(0x40, 1);
@@ -642,7 +644,7 @@ void opcode_parser(uint8_t input)
 	else if(input == 0x7D) // adc absolute, x
 	{
 		temp_address = (int)(memory[program_counter + 2] * 256) + (int)(memory[program_counter + 1]);
-		int eff_mem = memory[(temp_address + x_reg) & 0xFFFF];
+		eff_mem = memory[(temp_address + x_reg) & 0xFFFF];
 		temp_variable = accumulator + eff_mem + (status_register & 0x01);
 		if(((((accumulator >> 7) & 0x01) & ((eff_mem >> 7) & 0x01) & ~((temp_variable >> 7) & 0x01) || ~((accumulator >> 7) & 0x01) & ~((eff_mem >> 7) & 0x01) & ((temp_variable >> 7) & 0x01))) == 1)
 			_reg(0x40, 1);
@@ -677,7 +679,7 @@ void opcode_parser(uint8_t input)
 	else if(input == 0x79) // adc absolute, y
 	{
 		temp_address = (int)(memory[program_counter + 2] * 256) + (int)(memory[program_counter + 1]);
-		int eff_mem = memory[(temp_address + y_reg) & 0xFFFF];
+		eff_mem = memory[(temp_address + y_reg) & 0xFFFF];
 		temp_variable = accumulator + eff_mem + (status_register & 0x01);
 		if(((((accumulator >> 7) & 0x01) & ((eff_mem >> 7) & 0x01) & ~((temp_variable >> 7) & 0x01) || ~((accumulator >> 7) & 0x01) & ~((eff_mem >> 7) & 0x01) & ((temp_variable >> 7) & 0x01))) == 1)
 			_reg(0x40, 1);
@@ -709,6 +711,374 @@ void opcode_parser(uint8_t input)
 		else
 		cycle+=5;
 	}
+	else if(input == 0xE9) // sbc immediate
+	{
+		eff_mem = memory[program_counter + 1];
+		temp_variable = accumulator - eff_mem - (1 - (status_register & 0x01));
+//		overflow mech by me with sop-- if(((((accumulator >> 7) & 0x01) & ((eff_mem>> 7) & 0x01) & ~((temp_variable >> 7) & 0x01) || ~((accumulator >> 7) & 0x01) & ~((eff_mem >> 7) & 0x01) & ((temp_variable >> 7) & 0x01))) == 1)
+		if((((accumulator ^ eff_mem) & (accumulator ^ temp_variable)) & 0x80) != 0) // overflow logic by ai(chatgot)
+			_reg(0x40, 1);
+		else
+			_reg(0x40, 0);
+		if(temp_variable >= 0) // carry bit
+			_reg(0x01, 1);
+		else
+			_reg(0x01, 0);
+		temp_variable = temp_variable & 0xFF;
+		accumulator = temp_variable;
+		if(accumulator == 0x00)
+			_reg(0x02, 1);
+		else
+			_reg(0x02, 0);
+		if((accumulator & 0x80) == 0x80)
+			_reg(0x80, 1);
+		else
+			_reg(0x80, 0);
+		program_counter += 2;
+		cycle += 2;
+	}
+	else if(input == 0xE5) // sbc zero page
+	{
+		eff_mem = memory[memory[program_counter + 1]];
+		temp_variable = accumulator - eff_mem - (1 - (status_register & 0x01));
+		if((((accumulator ^ eff_mem) & (accumulator ^ temp_variable)) & 0x80) != 0) // overflow logic by ai(chatgot)
+			_reg(0x40, 1);
+		else
+			_reg(0x40, 0);
+		if(temp_variable >= 0) // carry bit
+			_reg(0x01, 1);
+		else
+			_reg(0x01, 0);
+		temp_variable = temp_variable & 0xFF;
+		accumulator = temp_variable;
+		if(accumulator == 0x00)
+			_reg(0x02, 1);
+		else
+			_reg(0x02, 0);
+		if((accumulator & 0x80) == 0x80)
+			_reg(0x80, 1);
+		else
+			_reg(0x80, 0);
+		program_counter += 2;
+		cycle+=3;
+	}
+	else if(input == 0xF5) // sbc zero page, x
+	{
+		eff_mem = memory[(memory[program_counter + 1] + x_reg) & 0xFF];
+		temp_variable = accumulator - eff_mem - (1 - (status_register & 0x01));
+		if((((accumulator ^ eff_mem) & (accumulator ^ temp_variable)) & 0x80) != 0) // overflow logic by ai(chatgot)
+			_reg(0x40, 1);
+		else
+			_reg(0x40, 0);
+		if(temp_variable >= 0) // carry bit
+			_reg(0x01, 1);
+		else
+			_reg(0x01, 0);
+		temp_variable = temp_variable & 0xFF;
+		accumulator = temp_variable;
+		if(accumulator == 0x00)
+			_reg(0x02, 1);
+		else
+			_reg(0x02, 0);
+		if((accumulator & 0x80) == 0x80)
+			_reg(0x80, 1);
+		else
+			_reg(0x80, 0);
+		program_counter+=2;
+		cycle+=4;
+	}
+//	else if(input == 0xED) // sbc absolute
+//	{
+//		temp_address = (memory[program_counter + 2] << 8) | (memory[program_counter + 1]);
+//		eff_mem = memory[temp_address];
+//		temp_variable = accumulator - eff_mem - (1 - (status_register & 0x01));
+//		if((((accumulator ^ eff_mem) & (accumulator ^ temp_variable)) & 0x80) != 0) // overflow logic by ai(chatgot)
+//			_reg(0x40, 1);
+//		else
+//			_reg(0x40, 0);
+//		if(temp_variable >= 0) // carry bit
+//			_reg(0x01, 1);
+//		else
+//			_reg(0x01, 0);
+//		temp_variable = temp_variable & 0xFF;
+//		accumulator = temp_variable;
+//		if(accumulator == 0x00)
+//			_reg(0x02, 1);
+//		else
+//			_reg(0x02, 0);
+//		if((accumulator & 0x80) == 0x80)
+//			_reg(0x80, 1);
+//		else
+//			_reg(0x80, 0);
+//		program_counter+=3;
+//		cycle+=4;
+//	}
+	else if(input == 0xFD) // sbc absolute, x_reg
+	{
+		temp_address = (memory[program_counter + 2] << 8) | (memory[program_counter + 1]);
+		eff_mem = memory[(temp_address + x_reg) & 0xFFFF];
+		temp_variable = accumulator - eff_mem - (1 - (status_register & 0x01));
+		if((((accumulator ^ eff_mem) & (accumulator ^ temp_variable)) & 0x80) != 0) // overflow logic by ai(chatgot)
+			_reg(0x40, 1);
+		else
+			_reg(0x40, 0);
+		if(temp_variable >= 0) // carry bit
+			_reg(0x01, 1);
+		else
+			_reg(0x01, 0);
+		temp_variable = temp_variable & 0xFF;
+		accumulator = temp_variable;
+		if(accumulator == 0x00)
+			_reg(0x02, 1);
+		else
+			_reg(0x02, 0);
+		if((accumulator & 0x80) == 0x80)
+			_reg(0x80, 1);
+		else
+			_reg(0x80, 0);
+		program_counter+=3;
+	if((temp_address >> 8) == (((temp_address + x_reg) & 0xFFFF) >> 8))
+		cycle+=4;
+		else
+		cycle+=5;
+	}
+	else if(input == 0xF9) // sbc absolute, y_reg
+	{
+		temp_address = (memory[program_counter + 2] << 8) | (memory[program_counter + 1]);
+		eff_mem = memory[(temp_address + y_reg) & 0xFFFF];
+		temp_variable = accumulator - eff_mem - (1 - (status_register & 0x01));
+		if((((accumulator ^ eff_mem) & (accumulator ^ temp_variable)) & 0x80) != 0) // overflow logic by ai(chatgot)
+			_reg(0x40, 1);
+		else
+			_reg(0x40, 0);
+		if(temp_variable >= 0) // carry bit
+			_reg(0x01, 1);
+		else
+			_reg(0x01, 0);
+		temp_variable = temp_variable & 0xFF;
+		accumulator = temp_variable;
+		if(accumulator == 0x00)
+			_reg(0x02, 1);
+		else
+			_reg(0x02, 0);
+		if((accumulator & 0x80) == 0x80)
+			_reg(0x80, 1);
+		else
+			_reg(0x80, 0);
+		program_counter+=3;
+	if((temp_address >> 8) == (((temp_address + y_reg) & 0xFFFF) >> 8))
+		cycle+=4;
+		else
+		cycle+=5;
+	}
+	else if(input == 0xEA) // nop
+	{
+		;
+		program_counter+=1;
+		cycle+=2;
+	}
+	else if(input == 0x18) // clc
+	{
+		_reg(0x01, 0);
+		program_counter += 1;
+		cycle += 2;
+	}
+	else if(input == 0x38) // sec
+	{
+		_reg(0x01, 1);
+		program_counter += 1;
+		cycle += 2;
+	}
+	else if(input == 0x58) // cli
+	{
+		_reg(0x04, 0);
+		program_counter += 1;
+		cycle += 2;
+	}
+	else if(input == 0x78) // sei
+	{
+		_reg(0x04, 1);
+		program_counter += 1;
+		cycle += 2;
+	}
+	else if(input == 0xB8) // clv
+	{
+		_reg(0x40, 0);
+		program_counter += 1;
+		cycle += 2;
+	}
+	else if(input == 0xD8) // cld
+	{
+		_reg(0x08, 0);
+		program_counter += 1;
+		cycle += 2;
+	}
+	else if(input == 0xF8) // sed
+	{
+		_reg(0x08, 1);
+		program_counter += 1;
+		cycle += 2;
+	}
+	else if(input == 0xC9) // cmp immediate
+	{
+		stemp_variable = accumulator - memory[program_counter + 1];
+		if(stemp_variable >= 0)
+			_reg(0x01, 1);
+		else
+			_reg(0x01, 0);
+		if(stemp_variable == 0)
+			_reg(0x02, 1)
+		else
+			_reg(0x02, 0);
+		if((stemp_variable & 0x80) == 0x80)
+			_reg(0x80, 1);
+		else
+			_reg(0x80, 0);
+		program_counter += 2;
+		cycle += 2;
+	}
+	else if(input == 0xC5) // cmp zero page
+	{
+		stemp_variable = accumulator - memory[memory[program_counter + 1]];
+		if(stemp_variable >= 0)
+			_reg(0x01, 1);
+		else
+			_reg(0x01, 0);
+		if(stemp_variable == 0)
+			_reg(0x02, 1)
+		else
+			_reg(0x02, 0);
+		if((stemp_variable & 0x80) == 0x80)
+			_reg(0x80, 1);
+		else
+			_reg(0x80, 0);
+		program_counter += 2;
+		cycle += 3;
+	}
+	else if(input == 0xD5) // cmp zero page, x_reg
+	{
+		temp_address = (memory[program_counter + 1] + x_reg) & 0xFF;
+		stemp_variable = accumulator - memory[temp_address];
+		if(stemp_variable >= 0)
+			_reg(0x01, 1);
+		else
+			_reg(0x01, 0);
+		if(stemp_variable == 0)
+			_reg(0x02, 1)
+		else
+			_reg(0x02, 0);
+		if((stemp_variable & 0x80) == 0x80)
+			_reg(0x80, 1);
+		else
+			_reg(0x80, 0);
+		program_counter += 2;
+		cycle += 4;
+	}
+	else if(input == 0xCD) // cmp absolute
+	{
+		temp_address = (memory[program_counter + 2] << 8) | memory[program_counter + 1];
+		stemp_variable = accumulator - memory[temp_address];
+		if(stemp_variable >= 0)
+			_reg(0x01, 1);
+		else
+			_reg(0x01, 0);
+		if(stemp_variable == 0)
+			_reg(0x02, 1)
+		else
+			_reg(0x02, 0);
+		if((stemp_variable & 0x80) == 0x80)
+			_reg(0x80, 1);
+		else
+			_reg(0x80, 0);
+		program_counter += 3;
+		cycle += 4;
+	}
+	else if(input == 0xDD) //cmp absolute, x_reg
+	{
+		temp_address = (memory[program_counter + 2] << 8) | memory[program_counter + 1];
+		temp_variable = memory[(temp_address + x_reg)];
+		stemp_variable = accumulator - temp_variable;
+		if(stemp_variable >= 0)
+			_reg(0x01, 1);
+		else
+			_reg(0x01, 0);
+		if(stemp_variable == 0)
+			_reg(0x02, 1)
+		else
+			_reg(0x02, 0);
+		if((stemp_variable & 0x80) == 0x80)
+			_reg(0x80, 1);
+		else
+			_reg(0x80, 0);
+		program_counter += 3;
+		if((((temp_address + x_reg) & 0xFFFF) >> 8) == ((temp_address) >> 8))	
+		cycle+=4;
+		else
+		cycle+=5;
+	}
+	else if(input == 0xD9) //cmp abs, y_reg
+	{
+		temp_address = (memory[program_counter + 2] << 8) | memory[program_counter + 1];
+		temp_variable = memory[(temp_address + y_reg)];
+		stemp_variable = accumulator - temp_variable;
+		if(stemp_variable >= 0)
+			_reg(0x01, 1);
+		else
+			_reg(0x01, 0);
+		if(stemp_variable == 0)
+			_reg(0x02, 1)
+		else
+			_reg(0x02, 0);
+		if((stemp_variable & 0x80) == 0x80)
+			_reg(0x80, 1);
+		else
+			_reg(0x80, 0);
+		program_counter += 3;
+		if((((temp_address + y_reg) & 0xFFFF) >> 8) == ((temp_address) >> 8))	
+		cycle+=4;
+		else
+		cycle+=5;
+	}
+	else if(input == 0xC1) // cmp indirect, x_reg
+	{
+		temp_address = (memory[program_counter + 1] + x_reg) & 0xFF;
+		temp_address = (memory[(temp_address + 1) & 0xFF] << 8) | memory[temp_address];
+		stemp_variable = accumulator - memory[temp_address];
+		if(stemp_variable >= 0)
+			_reg(0x01, 1);
+		else
+			_reg(0x01, 0);
+		if(stemp_variable == 0)
+			_reg(0x02, 1)
+		else
+			_reg(0x02, 0);
+		if((stemp_variable & 0x80) == 0x80)
+			_reg(0x80, 1);
+		else
+			_reg(0x80, 0);
+		program_counter += 2;
+		cycle += 6;
+	}
+//	else if(input == 0xD1) // cmp indirect, y_reg
+//	{
+//		//temp_address = (memory[temp_address + 1] + y_reg) & 0xFF;
+//		temp_address = (memory[(temp_address + 1) & 0xFF] << 8) | memory[temp_address];
+//		stemp_variable = accumulator - memory[temp_address];
+//		if(stemp_variable >= 0)
+//			_reg(0x01, 1);
+//		else
+//			_reg(0x01, 0);
+//		if(stemp_variable == 0)
+//			_reg(0x02, 1)
+//		else
+//			_reg(0x02, 0);
+//		if((stemp_variable & 0x80) == 0x80)
+//			_reg(0x80, 1);
+//		else
+//			_reg(0x80, 0);
+//		program_counter += 2;
+//		cycle += 5;
+//	}
 	else
 	program_counter+=1;
 }
