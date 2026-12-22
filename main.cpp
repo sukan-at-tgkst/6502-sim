@@ -1079,6 +1079,149 @@ void opcode_parser(uint8_t input)
 //		program_counter += 2;
 //		cycle += 5;
 //	}
+	else if(input == 0x24) //bit zero page
+	{
+		eff_mem = memory[program_counter + 1];
+		temp_variable = accumulator & eff_mem;
+		if(temp_variable == 0)
+			_reg(0x02, 1);
+		else
+			_reg(0x02, 0);
+		_reg(0x80, ((eff_mem & 0x80) >> 7));
+		_reg(0x40, ((eff_mem & 0x40) >> 6));
+			program_counter += 2;
+			cycle += 3;
+	}
+	else if(input == 0x2C) // bit absolute
+	{
+		temp_address = (memory[program_counter + 2] << 8) | memory[program_counter + 1];
+		eff_mem = memory[temp_address];
+		temp_variable = accumulator & eff_mem;
+		if(temp_variable == 0)
+			_reg(0x02, 1);
+		else
+			_reg(0x02, 0);
+		_reg(0x80, ((eff_mem & 0x80) >> 7));
+		_reg(0x40, ((eff_mem & 0x40) >> 6));
+		program_counter += 3;
+		cycle += 4;
+	}
+	else if(input == 0xE0) // cpx immediate
+	{
+		eff_mem = memory[program_counter + 1];
+		stemp_variable = x_reg - eff_mem;
+		if(stemp_variable >= 0)
+			_reg(0x01, 1);
+		else
+			_reg(0x01, 0);
+		if(stemp_variable == 0)
+			_reg(0x02, 1);
+		else
+			_reg(0x02, 0);
+		_reg(0x80, (stemp_variable >> 7) & 0x01);
+		program_counter += 2;
+		cycle += 2;
+	}
+	else if(input == 0xE4) // cpx zero page
+	{
+		eff_mem = memory[memory[program_counter + 1]];
+		stemp_variable = x_reg - eff_mem;
+		if(stemp_variable >= 0)
+			_reg(0x01, 1);
+		else
+			_reg(0x01, 0);
+		if(stemp_variable == 0)
+			_reg(0x02, 1);
+		else
+			_reg(0x02, 0);
+		_reg(0x80, (stemp_variable >> 7) & 0x01);
+		program_counter += 2;
+		cycle += 3;
+	}
+	else if(input == 0xEC) // cpx absolute
+	{
+		temp_address = (memory[program_counter + 2] << 8) | memory[program_counter + 1];
+		eff_mem = memory[temp_address];
+		stemp_variable = x_reg - eff_mem;
+		if(stemp_variable >= 0)
+			_reg(0x01, 1);
+		else
+			_reg(0x01, 0);
+		if(stemp_variable == 0)
+			_reg(0x02, 1);
+		else
+			_reg(0x02, 0);
+		_reg(0x80, (stemp_variable >> 7) & 0x01);
+		program_counter += 3;
+		cycle += 4;
+	}
+	else if(input == 0xC0) // cpy immediate
+	{
+		eff_mem = memory[program_counter + 1];
+		stemp_variable = y_reg - eff_mem;
+		if(stemp_variable >= 0)
+			_reg(0x01, 1);
+		else
+			_reg(0x01, 0);
+		if(stemp_variable == 0)
+			_reg(0x02, 1);
+		else
+			_reg(0x02, 0);
+		_reg(0x80, (stemp_variable >> 7) & 0x01);
+		program_counter += 2;
+		cycle += 2;
+	}
+	else if(input == 0xC4) // cpy zero page
+	{
+		eff_mem = memory[memory[program_counter + 1]];
+		stemp_variable = y_reg - eff_mem;
+		if(stemp_variable >= 0)
+			_reg(0x01, 1);
+		else
+			_reg(0x01, 0);
+		if(stemp_variable == 0)
+			_reg(0x02, 1);
+		else
+			_reg(0x02, 0);
+		_reg(0x80, (stemp_variable >> 7) & 0x01);
+		program_counter += 2;
+		cycle += 3;
+	}
+	else if(input == 0xCC) // cpy absolute
+	{
+		temp_address = (memory[program_counter + 2] << 8) | memory[program_counter + 1];
+		eff_mem = memory[temp_address];
+		stemp_variable = y_reg - eff_mem;
+		if(stemp_variable >= 0)
+			_reg(0x01, 1);
+		else
+			_reg(0x01, 0);
+		if(stemp_variable == 0)
+			_reg(0x02, 1);
+		else
+			_reg(0x02, 0);
+		_reg(0x80, (stemp_variable >> 7) & 0x01);
+		program_counter += 3;
+		cycle += 4;
+	}
+	else if(input == 0xB6) // ldx zero page, y_reg
+	{
+		eff_mem = (memory[program_counter + 1] + y_reg) & 0xFF;
+		x_reg = memory[eff_mem];
+			_reg(0x02, !x_reg);
+			_reg(0x80, x_reg >> 7);
+		program_counter += 2;
+		cycle += 4;
+	}
+	else if(input == 0xB4)
+	{
+		eff_mem = (memory[program_counter + 1] + x_reg) & 0xFF;
+		y_reg = memory[eff_mem];
+			_reg(0x02, !y_reg);
+			_reg(0x80, y_reg >> 7);
+		program_counter += 2;
+		cycle += 4;
+	}
 	else
 	program_counter+=1;
 }
